@@ -21,7 +21,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..database.db import save_investigation
+from ..database.ledger import save_investigation
 from ..models.schemas import (
     FinalAction,
     InvestigationResult,

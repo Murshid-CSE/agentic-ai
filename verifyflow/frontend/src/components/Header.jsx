@@ -1,4 +1,5 @@
 import React from "react";
+import { hosted } from "../services/api";
 import {
   ShieldCheck,
   RotateCcw,
@@ -175,7 +176,7 @@ export default function Header({
               boxShadow: isOnline ? "0 0 8px #10b981" : "none",
             }}
           />
-          <span>{isOnline ? "SENTINEL ONLINE" : "OFFLINE ENGINE"}</span>
+          <span>{isOnline ? "Verification API online" : hosted ? "Waiting for verification API" : "Offline demo · simulated decisions"}</span>
         </div>
       </div>
     </header>

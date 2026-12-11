@@ -23,8 +23,7 @@ import {
   Zap,
 } from "lucide-react";
 
-export default function DemoVideoModal({ isOpen, onClose }) {
-  if (!isOpen) return null;
+export default function DemoVideoModal({ onClose }) {
 
   const [currentScene, setCurrentScene] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);

@@ -21,6 +21,7 @@ import {
 
 export default function BenchmarkDashboard({
   summary,
+  recorded,
   isLoading,
   onRunBenchmark,
   onInspectCase,
@@ -111,14 +112,14 @@ export default function BenchmarkDashboard({
             </span>
           </div>
           <p style={{ margin: "0.3rem 0 0", fontSize: "0.8rem", color: "var(--text-dim)" }}>
-            Reproducible testing of decision accuracy, zero-tolerance false approvals, and fault-aware adaptation.
+            {recorded ? "Saved benchmark report from the repository’s synthetic scenarios." : "Benchmark report from the verification API."}
           </p>
         </div>
 
         <button
           className="btn btn-primary"
           onClick={onRunBenchmark}
-          disabled={isLoading}
+          disabled={isLoading || !onRunBenchmark}
           style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
         >
           <RefreshCw size={15} className={isLoading ? "animate-spin" : ""} />
