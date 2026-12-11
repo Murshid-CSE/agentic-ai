@@ -151,146 +151,170 @@ def save_investigation(
     """
     init_db(db_path)
     conn = get_connection(db_path)
-    now_iso = datetime.now(timezone.utc).isoformat()
-
     try:
         with conn:
-            # 1. Upsert payment request
+            return _insert(conn, request, result)
+    finally:
+        conn.close()
+
+
+def save_once(request, result, key, fingerprint):
+    from .retry import KeyConflict
+    init_db()
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("CREATE TABLE IF NOT EXISTS investigation_retries (key TEXT PRIMARY KEY, fingerprint TEXT, result TEXT)")
+            prior = conn.execute("SELECT fingerprint, result FROM investigation_retries WHERE key=?", (key,)).fetchone()
+            if prior:
+                if prior["fingerprint"] != fingerprint:
+                    raise KeyConflict()
+                return json.loads(prior["result"])
+            _insert(conn, request, result)
+            conn.execute("INSERT INTO investigation_retries VALUES (?, ?, ?)", (key, fingerprint, result.model_dump_json()))
+            return result
+    finally:
+        conn.close()
+
+
+def _insert(conn, request, result):
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    # 1. Upsert payment request
+    conn.execute(
+        """
+        INSERT INTO payment_requests (
+            request_id, vendor_name, sender_email, sender_domain,
+            invoice_number, amount, requested_account, urgency,
+            invoice_path, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(request_id) DO UPDATE SET
+            vendor_name=excluded.vendor_name,
+            sender_email=excluded.sender_email,
+            sender_domain=excluded.sender_domain,
+            invoice_number=excluded.invoice_number,
+            amount=excluded.amount,
+            requested_account=excluded.requested_account,
+            urgency=excluded.urgency,
+            invoice_path=excluded.invoice_path;
+        """,
+        (
+            request.request_id,
+            request.vendor_name,
+            request.sender_email,
+            request.sender_domain,
+            request.invoice_number,
+            request.amount,
+            request.requested_account,
+            request.urgency,
+            request.invoice_path,
+            now_iso,
+        ),
+    )
+
+    # 2. Insert investigation record
+    cursor = conn.execute(
+        """
+        INSERT INTO investigations (
+            request_id, final_action, reason, risk_score,
+            risk_level, adaptations, created_at, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            request.request_id,
+            result.final_action.value,
+            result.reason,
+            result.risk_score,
+            result.risk_level.value
+            if hasattr(result.risk_level, "value")
+            else str(result.risk_level),
+            result.adaptations,
+            result.trace[0].timestamp if result.trace else now_iso,
+            result.trace[-1].timestamp if result.trace else now_iso,
+        ),
+    )
+    inv_id = cursor.lastrowid
+
+    # 3. Insert tool calls and individual evidence items
+    for tool_res in result.evidence:
+        conn.execute(
+            """
+            INSERT INTO tool_calls (
+                investigation_id, tool_name, status, summary,
+                confidence, evidence_json, timestamp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                inv_id,
+                tool_res.tool_name,
+                tool_res.status.value,
+                tool_res.summary,
+                tool_res.confidence,
+                json.dumps(tool_res.evidence),
+                now_iso,
+            ),
+        )
+
+        for k, v in tool_res.evidence.items():
             conn.execute(
                 """
-                INSERT INTO payment_requests (
-                    request_id, vendor_name, sender_email, sender_domain,
-                    invoice_number, amount, requested_account, urgency,
-                    invoice_path, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(request_id) DO UPDATE SET
-                    vendor_name=excluded.vendor_name,
-                    sender_email=excluded.sender_email,
-                    sender_domain=excluded.sender_domain,
-                    invoice_number=excluded.invoice_number,
-                    amount=excluded.amount,
-                    requested_account=excluded.requested_account,
-                    urgency=excluded.urgency,
-                    invoice_path=excluded.invoice_path;
+                INSERT INTO evidence_items (
+                    investigation_id, tool_name, key, value_json,
+                    confidence, timestamp
+                ) VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    request.request_id,
-                    request.vendor_name,
-                    request.sender_email,
-                    request.sender_domain,
-                    request.invoice_number,
-                    request.amount,
-                    request.requested_account,
-                    request.urgency,
-                    request.invoice_path,
+                    inv_id,
+                    tool_res.tool_name,
+                    k,
+                    json.dumps(v),
+                    tool_res.confidence,
                     now_iso,
                 ),
             )
 
-            # 2. Insert investigation record
-            cursor = conn.execute(
-                """
-                INSERT INTO investigations (
-                    request_id, final_action, reason, risk_score,
-                    risk_level, adaptations, created_at, completed_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    request.request_id,
-                    result.final_action.value,
-                    result.reason,
-                    result.risk_score,
-                    result.risk_level.value
-                    if hasattr(result.risk_level, "value")
-                    else str(result.risk_level),
-                    result.adaptations,
-                    result.trace[0].timestamp if result.trace else now_iso,
-                    result.trace[-1].timestamp if result.trace else now_iso,
-                ),
-            )
-            inv_id = cursor.lastrowid
+    # 4. Insert risk signals
+    for sig in result.risk_signals:
+        conn.execute(
+            """
+            INSERT INTO risk_signals (
+                investigation_id, signal_type, severity, confidence,
+                score_weight, description, source_tool, timestamp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                inv_id,
+                sig.signal_type.value,
+                sig.severity.value
+                if hasattr(sig.severity, "value")
+                else str(sig.severity),
+                sig.confidence,
+                sig.score_weight,
+                sig.description,
+                sig.source_tool,
+                sig.timestamp,
+            ),
+        )
 
-            # 3. Insert tool calls and individual evidence items
-            for tool_res in result.evidence:
-                conn.execute(
-                    """
-                    INSERT INTO tool_calls (
-                        investigation_id, tool_name, status, summary,
-                        confidence, evidence_json, timestamp
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        inv_id,
-                        tool_res.tool_name,
-                        tool_res.status.value,
-                        tool_res.summary,
-                        tool_res.confidence,
-                        json.dumps(tool_res.evidence),
-                        now_iso,
-                    ),
-                )
+    # 5. Insert trace entries
+    for entry in result.trace:
+        conn.execute(
+            """
+            INSERT INTO trace_entries (
+                investigation_id, phase, detail, tool, timestamp
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                inv_id,
+                entry.phase,
+                entry.detail,
+                entry.tool,
+                entry.timestamp,
+            ),
+        )
 
-                for k, v in tool_res.evidence.items():
-                    conn.execute(
-                        """
-                        INSERT INTO evidence_items (
-                            investigation_id, tool_name, key, value_json,
-                            confidence, timestamp
-                        ) VALUES (?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            inv_id,
-                            tool_res.tool_name,
-                            k,
-                            json.dumps(v),
-                            tool_res.confidence,
-                            now_iso,
-                        ),
-                    )
-
-            # 4. Insert risk signals
-            for sig in result.risk_signals:
-                conn.execute(
-                    """
-                    INSERT INTO risk_signals (
-                        investigation_id, signal_type, severity, confidence,
-                        score_weight, description, source_tool, timestamp
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        inv_id,
-                        sig.signal_type.value,
-                        sig.severity.value
-                        if hasattr(sig.severity, "value")
-                        else str(sig.severity),
-                        sig.confidence,
-                        sig.score_weight,
-                        sig.description,
-                        sig.source_tool,
-                        sig.timestamp,
-                    ),
-                )
-
-            # 5. Insert trace entries
-            for entry in result.trace:
-                conn.execute(
-                    """
-                    INSERT INTO trace_entries (
-                        investigation_id, phase, detail, tool, timestamp
-                    ) VALUES (?, ?, ?, ?, ?)
-                    """,
-                    (
-                        inv_id,
-                        entry.phase,
-                        entry.detail,
-                        entry.tool,
-                        entry.timestamp,
-                    ),
-                )
-
-            return inv_id
-    finally:
-        conn.close()
+    return inv_id
 
 
 def resolve_investigation_id(

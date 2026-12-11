@@ -92,6 +92,35 @@ export async function fetchRecentCases() {
   return [];
 }
 
+const pendingDecisions = new Map();
+
+async function postDecision(url, payload) {
+  const body = JSON.stringify(payload);
+  const signature = JSON.stringify([url, body]);
+  const key = pendingDecisions.get(signature) ?? crypto.randomUUID();
+  pendingDecisions.set(signature, key);
+  const init = {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+    body,
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(url, init);
+      if (response.ok) {
+        const result = await response.json();
+        pendingDecisions.delete(signature);
+        return result;
+      }
+      if (response.status < 500) pendingDecisions.delete(signature);
+      if (attempt === 0 && [502, 503, 504].includes(response.status)) continue;
+      throw new Error(`Investigation failed with status ${response.status}`);
+    } catch (error) {
+      if (attempt === 1 || !(error instanceof TypeError)) throw error;
+    }
+  }
+}
+
 export async function runInvestigation(paymentRequest, options = {}) {
   const params = new URLSearchParams();
   if (options.verification_available !== undefined) {
@@ -111,15 +140,7 @@ export async function runInvestigation(paymentRequest, options = {}) {
   }
 
   const queryStr = params.toString() ? `?${params.toString()}` : "";
-  const res = await fetch(`${API_BASE}/investigate${queryStr}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(paymentRequest),
-  });
-  if (!res.ok) {
-    throw new Error(`Investigation failed with status ${res.status}`);
-  }
-  return await res.json();
+  return postDecision(`${API_BASE}/investigate${queryStr}`, paymentRequest);
 }
 
 export async function runRawInvestigation(rawPayload, options = {}) {
@@ -135,15 +156,7 @@ export async function runRawInvestigation(rawPayload, options = {}) {
   }
 
   const queryStr = params.toString() ? `?${params.toString()}` : "";
-  const res = await fetch(`${API_BASE}/investigate/raw${queryStr}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(rawPayload),
-  });
-  if (!res.ok) {
-    throw new Error(`Raw text investigation failed with status ${res.status}`);
-  }
-  return await res.json();
+  return postDecision(`${API_BASE}/investigate/raw${queryStr}`, rawPayload);
 }
 
 export async function fetchCaseTrace(caseId) {

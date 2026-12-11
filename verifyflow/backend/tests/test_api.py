@@ -97,3 +97,19 @@ def test_investigate_raw_endpoint():
     assert data["risk_score"] == 100
     assert data["adaptations"] == 1
 
+
+def test_retry_replays_one_committed_result(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setenv("VERIFYFLOW_DB_PATH", str(tmp_path / "retry.db"))
+    payload = client.get("/demo-cases").json()[0]
+    headers = {"Idempotency-Key": "test-lost-response"}
+    def submit(_):
+        response = client.post("/investigate", headers=headers, json=payload)
+        assert response.status_code == 200
+        return response.json()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(submit, range(8)))
+    assert all(result == results[0] for result in results)
+    assert len(client.get("/cases").json()) == 1
+    conflict = client.post("/investigate?verification_available=true", headers=headers, json=payload)
+    assert conflict.status_code == 409

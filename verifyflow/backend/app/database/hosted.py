@@ -33,7 +33,7 @@ def save_investigation(request, result, db_path=None):
 
 def summary(row):
     result = row["result"]
-    return {**row["payment"], "investigation_id": row["id"],
+    return {**{k: v for k, v in row["payment"].items() if not k.startswith("_")}, "investigation_id": row["id"],
             "created_at": row["created_at"], "completed_at": row["created_at"],
             **{k: result[k] for k in ("final_action", "risk_score", "risk_level", "adaptations")}}
 
@@ -74,3 +74,25 @@ def get_case_evidence(case_id):
             "evidence_items": [{"tool_name": call["tool_name"], "key": key, "value": value,
                                 "confidence": call["confidence"], "timestamp": row["created_at"]}
                                for call in calls for key, value in call["evidence"].items()]}
+
+def save_once(request, result, key, fingerprint):
+    from .retry import KeyConflict
+    visitor_id = owner()
+    with connect() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (visitor_id + key,))
+        prior = conn.execute(
+            """SELECT payment, result FROM portfolio_investigations
+               WHERE visitor=%s AND payment->>'_retry_key'=%s LIMIT 1""", (visitor_id, key)
+        ).fetchone()
+        if prior:
+            if prior["payment"]["_fingerprint"] != fingerprint:
+                raise KeyConflict()
+            return prior["result"]
+        payment = request.model_dump(mode="json")
+        payment.update(_retry_key=key, _fingerprint=fingerprint)
+        conn.execute(
+            """INSERT INTO portfolio_investigations(visitor, request_id, payment, result)
+               VALUES (%s, %s, %s, %s)""",
+            (visitor_id, request.request_id, Jsonb(payment), Jsonb(result.model_dump(mode="json"))),
+        )
+        return result
