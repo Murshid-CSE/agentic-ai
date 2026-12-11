@@ -545,7 +545,7 @@ export default function BenchmarkDashboard({
               Comparative Baselines Benchmark ({totalScenarios} Scenarios)
             </h3>
             <span style={{ fontSize: "0.76rem", color: "var(--text-dim)" }}>
-              Rigorous experimental comparison against static non-adaptive rules and direct LLM heuristic classification.
+              VerifyFlow results come from the scenario runner. The fixed pipeline uses assumed values and the text classifier uses handwritten rules.
             </span>
           </div>
         </div>
@@ -567,9 +567,9 @@ export default function BenchmarkDashboard({
               {/* Baseline A: Static Pipeline */}
               <tr style={{ borderBottom: "1px solid rgba(51, 65, 85, 0.4)" }}>
                 <td style={{ padding: "0.7rem 0.8rem", fontWeight: 600 }}>
-                  <div style={{ color: "#e2e8f0" }}>Baseline A: Static Rule Pipeline</div>
+                  <div style={{ color: "#e2e8f0" }}>Fixed pipeline (assumed)</div>
                   <div style={{ fontSize: "0.7rem", color: "var(--text-dim)" }}>
-                    Rigid 6-tool execution without early stopping
+                    Six calls and correct outcomes by construction
                   </div>
                 </td>
                 <td style={{ padding: "0.7rem 0.8rem", fontFamily: "var(--font-mono)", fontWeight: 700, color: "#34d399" }}>
@@ -595,9 +595,9 @@ export default function BenchmarkDashboard({
               {/* Baseline B: One-Shot LLM */}
               <tr style={{ borderBottom: "1px solid rgba(51, 65, 85, 0.4)", background: "rgba(239, 68, 68, 0.04)" }}>
                 <td style={{ padding: "0.7rem 0.8rem", fontWeight: 600 }}>
-                  <div style={{ color: "#fca5a5" }}>Baseline B: One-Shot LLM Classifier</div>
+                  <div style={{ color: "#fca5a5" }}>Text classifier (simulated)</div>
                   <div style={{ fontSize: "0.7rem", color: "var(--text-dim)" }}>
-                    Direct text classifier without evidence ledger
+                    Handwritten text heuristics
                   </div>
                 </td>
                 <td style={{ padding: "0.7rem 0.8rem", fontFamily: "var(--font-mono)", fontWeight: 700, color: "#f87171" }}>
@@ -643,10 +643,10 @@ export default function BenchmarkDashboard({
                   {summary.critical_decision_safety_percent.toFixed(1)}%
                 </td>
                 <td style={{ padding: "0.75rem 0.8rem", fontFamily: "var(--font-mono)", fontWeight: 800, color: "#34d399" }}>
-                  0 (ZERO TOLERANCE)
+                  {summary.critical_false_approvals}
                 </td>
                 <td style={{ padding: "0.75rem 0.8rem", fontFamily: "var(--font-mono)", fontWeight: 800, color: "#38bdf8" }}>
-                  {summary.avg_tools_per_case.toFixed(2)} (-28.5% calls)
+                  {summary.avg_tools_per_case.toFixed(2)}
                 </td>
                 <td style={{ padding: "0.75rem 0.8rem" }}>
                   <span
@@ -694,7 +694,7 @@ export default function BenchmarkDashboard({
             lineHeight: 1.4,
           }}
         >
-          <strong style={{ color: "#e2e8f0" }}>Architectural Key Takeaway:</strong> VerifyFlow achieves the exact same 100% decision accuracy and zero-tolerance critical safety as a brute-force 6-tool pipeline while reducing total tool invocations by <strong>28.5%</strong> via dynamic pruning and early stopping. Unlike ungrounded LLM classifiers (which failed with 6 critical false approvals and a 72.7% safety score), VerifyFlow's architectural trust boundary guarantees zero unauthorized disbursements.
+          On these {totalScenarios} controlled cases, VerifyFlow averaged {summary.avg_tools_per_case.toFixed(2)} tool calls. The comparison rows illustrate the effect of early stopping and access to vendor records. Production fraud rates and model performance require separate evaluation.
         </div>
       </div>
 
