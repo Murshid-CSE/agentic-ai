@@ -26,6 +26,7 @@ import {
 
 export default function App() {
   const [viewMode, setViewMode] = useState("investigation"); // "investigation" | "benchmark"
+  const [ready, setReady] = useState(false);
   const [isOnline, setIsOnline] = useState(false);
   const [presets, setPresets] = useState(FALLBACK_DEMO_CASES);
   const [recentCases, setRecentCases] = useState([]);
@@ -59,6 +60,7 @@ export default function App() {
       const online = await checkHealth();
       if (cancelled) return;
       setIsOnline(online);
+      setReady(true);
 
       if (online) {
         const demoCases = await fetchDemoCases();
@@ -69,9 +71,7 @@ export default function App() {
         if (bench) setBenchmarkSummary(bench);
       }
 
-      // Automatically run default hero case
-      if (cancelled) return;
-      executeInvestigation(FALLBACK_DEMO_CASES[1], true, {}, online || hosted);
+
     }
     init();
     return () => {
@@ -369,6 +369,26 @@ export default function App() {
   return (
     <div className="app-container">
       {/* 1. Header Bar */}
+      <section className="demo-intro">
+      <h1>Verify a vendor payment</h1>
+      <p>Choose a sample invoice to see the decision and its supporting evidence.</p>
+      <div className="demo-actions">
+        {["Routine invoice", "Changed bank account"].map((label, index) => (
+          <button key={label} disabled={!ready || isLoading} onClick={() => {
+            setViewMode("investigation");
+            executeInvestigation(FALLBACK_DEMO_CASES[index], false);
+          }}>{label}</button>
+        ))}
+      </div>
+      <div role="status" aria-live="polite">
+        {isLoading ? "Checking the invoice..." : investigation && (
+          <DecisionReport finalAction={investigation.final_action} reason={investigation.reason}
+            riskSignals={investigation.risk_signals || []} />
+        )}
+      </div>
+      {investigationError && <p role="alert">{investigationError}</p>}
+      </section>
+      <details className="demo-details"><summary>Explore evidence, scenarios and benchmarks</summary>
       <Header
         activeCaseId={activeCase?.request_id}
         isOnline={isOnline}
@@ -393,7 +413,7 @@ export default function App() {
         />
       ) : (
         <>
-          {investigationError && <p role="alert">{investigationError}</p>}
+
           {/* 2. Scenario Showcase (Top) */}
           <CaseSelector
             presets={presets}
@@ -424,11 +444,7 @@ export default function App() {
             {/* Right Column: The AI Verdict, Risk Gauge & Chaos Simulator */}
             <div className="column-stack">
               {/* Authoritative Policy Decision Report (Hero Position at Top Right!) */}
-              {investigation && !isLoading && <DecisionReport
-                finalAction={investigation.final_action}
-                reason={investigation?.reason}
-                riskSignals={investigation?.risk_signals || []}
-              />}
+
 
               {/* Deterministic Risk Meter & Security Findings */}
               {investigation && !isLoading && <RiskPanel
@@ -464,6 +480,7 @@ export default function App() {
         </>
       )}
 
+      </details>
       {/* Modal for Raw Email Testing */}
       <RawInputModal
         isOpen={isRawModalOpen}

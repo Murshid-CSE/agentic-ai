@@ -4,13 +4,14 @@ FastAPI application entry point providing investigation, case audit,
 natural-language entity extraction, and frontend command-center APIs.
 """
 
+import hashlib
 import json
 import os
 import re
 import secrets
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from .agent.controller import run_investigation
@@ -82,18 +83,36 @@ def get_demo_cases():
     return cases
 
 
+def decide(request, source, key, route, **options):
+    if key is None:
+        return run_investigation(request, **options)
+    fingerprint = hashlib.sha256(json.dumps(
+        [route, source.model_dump(mode="json"), options], sort_keys=True
+    ).encode()).hexdigest()
+    result = run_investigation(request, persist=False, **options)
+    from .database.ledger import save_once
+    try:
+        return save_once(request, result, key, fingerprint)
+    except KeyConflict:
+        raise HTTPException(status_code=409, detail="Retry key already used with different inputs")
+
+
+from .database.retry import KeyConflict
+
+
 @app.post("/investigate", response_model=InvestigationResult)
 def investigate(
     request: PaymentRequest,
     verification_available: bool = Query(default=False),
     verification_verified: bool | None = Query(default=None),
+    idempotency_key: str | None = Header(default=None, min_length=1, max_length=128),
     enable_secondary_verification: bool = Query(default=False),
     trusted_contact_reachable: bool = Query(default=False),
     trusted_contact_confirmed: bool | None = Query(default=None),
 ):
     """Run a payment-change investigation from structured request data with failure injection controls."""
-    return run_investigation(
-        request,
+    return decide(
+        request, request, idempotency_key, "structured",
         verification_available=verification_available,
         verification_verified=verification_verified,
         enable_secondary_verification=enable_secondary_verification,
@@ -114,6 +133,7 @@ def extract_entities(raw_req: RawInvestigationRequest):
 @app.post("/investigate/raw", response_model=InvestigationResult)
 def investigate_raw(
     raw_req: RawInvestigationRequest,
+    idempotency_key: str | None = Header(default=None, min_length=1, max_length=128),
     enable_secondary_verification: bool = Query(default=False),
     trusted_contact_reachable: bool = Query(default=False),
     trusted_contact_confirmed: bool | None = Query(default=None),
@@ -121,8 +141,8 @@ def investigate_raw(
     """Extract structured facts from messy natural language or emails, and run full payment risk investigation."""
     payment_request, extraction = raw_text_to_payment_request(raw_req)
 
-    return run_investigation(
-        payment_request,
+    return decide(
+        payment_request, raw_req, idempotency_key, "raw",
         verification_available=raw_req.verification_available,
         enable_secondary_verification=enable_secondary_verification,
         trusted_contact_reachable=trusted_contact_reachable,

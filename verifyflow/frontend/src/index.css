@@ -954,3 +954,22 @@ code, pre, .font-mono {
 .table-row-hover:hover {
   background: rgba(51, 65, 85, 0.3) !important;
 }
+
+.demo-intro, .demo-details {
+  width: min(100%, 76rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  border: 1px solid var(--border-medium);
+  border-radius: 1rem;
+  background: var(--bg-card);
+}
+.demo-intro h1 { font-size: clamp(1.8rem, 4vw, 3rem); }
+.demo-intro > p { color: var(--text-muted); }
+.demo-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; }
+.demo-actions button {
+  color: var(--text-main); background: var(--bg-card-hover); padding: .75rem 1rem;
+  border: 1px solid var(--accent-blue); border-radius: .5rem; font: inherit; cursor: pointer;
+}
+.demo-actions button:disabled { opacity: .55; cursor: wait; }
+.demo-details summary { cursor: pointer; }
+.demo-details[open] summary { margin-bottom: 1rem; }
