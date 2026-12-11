@@ -12,11 +12,13 @@ import DemoVideoModal from "./components/DemoVideoModal";
 import recordedBenchmark from "../../data/evaluation/benchmark_report.json";
 import {
   checkHealth,
+  hosted,
   fetchDemoCases,
   fetchRecentCases,
   runInvestigation,
   runRawInvestigation,
   fetchCaseEvidence,
+  fetchCaseDetail,
   fetchBenchmarkResults,
   runBenchmark,
   FALLBACK_DEMO_CASES,
@@ -69,7 +71,7 @@ export default function App() {
 
       // Automatically run default hero case
       if (cancelled) return;
-      executeInvestigation(FALLBACK_DEMO_CASES[1], true, {}, online);
+      executeInvestigation(FALLBACK_DEMO_CASES[1], true, {}, online || hosted);
     }
     init();
     return () => {
@@ -115,7 +117,7 @@ export default function App() {
     });
   }
 
-  async function executeInvestigation(caseData, animate = true, overrideOptions = {}, online = isOnline) {
+  async function executeInvestigation(caseData, animate = true, overrideOptions = {}, online = isOnline || hosted) {
     setIsLoading(true);
     setInvestigationError("");
     setEvidenceDetails({ tool_calls: [], evidence_items: [] });
@@ -155,6 +157,7 @@ export default function App() {
       let result;
       if (online) {
         result = await runInvestigation(payload, options);
+        setIsOnline(true);
         try {
           const evData = await fetchCaseEvidence(result.request_id);
           setEvidenceDetails(evData);
@@ -226,8 +229,9 @@ export default function App() {
           trustedContactState === "confirmed" ? true : trustedContactState === "repudiated" ? false : null,
       };
 
-      if (isOnline) {
+      if (isOnline || hosted) {
         result = await runRawInvestigation(rawPayload, options);
+        setIsOnline(true);
         try {
           const evData = await fetchCaseEvidence(result.request_id);
           setEvidenceDetails(evData);
@@ -248,7 +252,8 @@ export default function App() {
         );
       }
 
-      setActiveCase({
+      const verifiedCase = isOnline || hosted ? await fetchCaseDetail(result.request_id) : null;
+      setActiveCase(verifiedCase ?? {
         request_id: result.request_id,
         vendor_name: "Acme Supplies",
         sender_email: rawPayload.sender_email || "billing@acme-payments.co",
@@ -261,6 +266,7 @@ export default function App() {
 
       setInvestigation(result);
       startReplay(result.trace?.length || 1);
+      if (verifiedCase) fetchRecentCases().then(setRecentCases);
     } finally {
       setIsLoading(false);
     }

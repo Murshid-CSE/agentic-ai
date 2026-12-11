@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "cd verifyflow/frontend && npm install && npm run build",
-  "outputDirectory": "verifyflow/frontend/dist"
+  "buildCommand": "cd verifyflow/frontend && npm ci && VITE_HOSTED_API=true npm run build",
+  "outputDirectory": "verifyflow/frontend/dist",
+  "functions": {
+    "api/index.py": { "includeFiles": "verifyflow/{backend/app,data}/**" }
+  },
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/index" }
+  ]
 }

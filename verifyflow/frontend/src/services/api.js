@@ -3,7 +3,8 @@
  * Provides fallback mock data if backend server is temporarily unreachable.
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+export const hosted = import.meta.env.VITE_HOSTED_API === "true";
+const API_BASE = hosted ? "/api" : (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000");
 
 export const FALLBACK_DEMO_CASES = [
   {
@@ -61,7 +62,7 @@ export const FALLBACK_DEMO_CASES = [
 
 export async function checkHealth() {
   try {
-    const res = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(1500) });
+    const res = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(hosted ? 60000 : 1500) });
     return res.ok;
   } catch {
     return false;
@@ -149,6 +150,12 @@ export async function fetchCaseTrace(caseId) {
   const res = await fetch(`${API_BASE}/cases/${encodeURIComponent(caseId)}/trace`);
   if (!res.ok) throw new Error("Could not fetch trace");
   return await res.json();
+}
+
+export async function fetchCaseDetail(caseId) {
+  const res = await fetch(`${API_BASE}/cases/${encodeURIComponent(caseId)}`);
+  if (!res.ok) throw new Error("Could not load the verified payment request");
+  return res.json();
 }
 
 export async function fetchCaseEvidence(caseId) {

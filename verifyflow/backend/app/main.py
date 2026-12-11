@@ -5,13 +5,16 @@ natural-language entity extraction, and frontend command-center APIs.
 """
 
 import json
+import os
+import re
+import secrets
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from .agent.controller import run_investigation
-from .database.db import (
+from .database.ledger import (
     get_case,
     get_case_evidence,
     get_case_trace,
@@ -38,6 +41,25 @@ app.add_middleware(
 )
 
 DEMO_CASES_DIR = Path(__file__).resolve().parents[2] / "data" / "demo_cases"
+
+if os.environ.get("VERIFYFLOW_DATABASE_URL"):
+    from .database.hosted import visitor
+
+    @app.middleware("http")
+    async def private_session(request, call_next):
+        cookie = request.cookies.get("__Host-vf", "")
+        new_session = not re.fullmatch(r"[A-Za-z0-9_-]{43}", cookie)
+        session = secrets.token_urlsafe(32) if new_session else cookie
+        token = visitor.set(session)
+        try:
+            response = await call_next(request)
+        finally:
+            visitor.reset(token)
+        response.headers["Cache-Control"] = "private, no-store"
+        if new_session:
+            response.set_cookie("__Host-vf", session, httponly=True, secure=True,
+                                samesite="lax", path="/", max_age=2592000)
+        return response
 
 
 @app.get("/health")
