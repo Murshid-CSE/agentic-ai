@@ -175,7 +175,7 @@ export default function Header({
               boxShadow: isOnline ? "0 0 8px #10b981" : "none",
             }}
           />
-          <span>{isOnline ? "SENTINEL ONLINE" : "OFFLINE ENGINE"}</span>
+          <span>{isOnline ? "Verification API online" : "Offline demo · simulated decisions"}</span>
         </div>
       </div>
     </header>

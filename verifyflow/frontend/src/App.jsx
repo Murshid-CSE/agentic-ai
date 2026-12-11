@@ -9,6 +9,7 @@ import RawInputModal from "./components/RawInputModal";
 import FailureInjectionBar from "./components/FailureInjectionBar";
 import BenchmarkDashboard from "./components/BenchmarkDashboard";
 import DemoVideoModal from "./components/DemoVideoModal";
+import recordedBenchmark from "../../data/evaluation/benchmark_report.json";
 import {
   checkHealth,
   fetchDemoCases,
@@ -45,13 +46,16 @@ export default function App() {
   const [isRawModalOpen, setIsRawModalOpen] = useState(false);
   const [isDemoVideoModalOpen, setIsDemoVideoModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [investigationError, setInvestigationError] = useState("");
 
   const replayTimerRef = useRef(null);
 
   // Initialize data on mount
   useEffect(() => {
+    let cancelled = false;
     async function init() {
       const online = await checkHealth();
+      if (cancelled) return;
       setIsOnline(online);
 
       if (online) {
@@ -64,10 +68,14 @@ export default function App() {
       }
 
       // Automatically run default hero case
-      executeInvestigation(FALLBACK_DEMO_CASES[1], true);
+      if (cancelled) return;
+      executeInvestigation(FALLBACK_DEMO_CASES[1], true, {}, online);
     }
     init();
-    return () => clearInterval(replayTimerRef.current);
+    return () => {
+      cancelled = true;
+      clearInterval(replayTimerRef.current);
+    };
   }, []);
 
   async function handleTriggerBenchmark() {
@@ -107,8 +115,10 @@ export default function App() {
     });
   }
 
-  async function executeInvestigation(caseData, animate = true, overrideOptions = {}) {
+  async function executeInvestigation(caseData, animate = true, overrideOptions = {}, online = isOnline) {
     setIsLoading(true);
+    setInvestigationError("");
+    setEvidenceDetails({ tool_calls: [], evidence_items: [] });
     setActiveCase(caseData);
 
     const payload = {
@@ -117,7 +127,7 @@ export default function App() {
       sender_email: caseData.sender_email || "billing@domain.com",
       sender_domain: caseData.sender_domain || "domain.com",
       invoice_number: caseData.invoice_number || "INV-001",
-      amount: Number(caseData.amount) || 1000,
+      amount: Number(caseData.amount ?? 1000),
       requested_account: caseData.requested_account || "BANK-001",
       urgency: caseData.urgency || "normal",
     };
@@ -143,7 +153,7 @@ export default function App() {
 
     try {
       let result;
-      if (isOnline) {
+      if (online) {
         result = await runInvestigation(payload, options);
         try {
           const evData = await fetchCaseEvidence(result.request_id);
@@ -166,15 +176,16 @@ export default function App() {
       }
 
       // Refresh recent cases
-      if (isOnline) {
+      if (online) {
         fetchRecentCases().then(setRecentCases);
       }
     } catch (err) {
       console.error("Investigation failed:", err);
-      // Fallback
-      const sim = simulateOfflineInvestigation(caseData, options);
-      setInvestigation(sim);
-      setVisibleStepCount(sim.trace.length);
+      clearInterval(replayTimerRef.current);
+      setIsReplaying(false);
+      setInvestigation(null);
+      setVisibleStepCount(0);
+      setInvestigationError("The verification service could not complete this investigation. Retry to obtain a decision.");
     } finally {
       setIsLoading(false);
     }
@@ -204,6 +215,8 @@ export default function App() {
 
   async function handleRawSubmit(rawPayload) {
     setIsLoading(true);
+    setInvestigationError("");
+    setEvidenceDetails({ tool_calls: [], evidence_items: [] });
     try {
       let result;
       const options = {
@@ -366,13 +379,15 @@ export default function App() {
       {viewMode === "benchmark" ? (
         /* M7 Benchmark & Evaluation View */
         <BenchmarkDashboard
-          summary={benchmarkSummary}
+          summary={benchmarkSummary ?? recordedBenchmark}
+          recorded={!benchmarkSummary}
           isLoading={isBenchmarkLoading}
-          onRunBenchmark={handleTriggerBenchmark}
+          onRunBenchmark={isOnline ? handleTriggerBenchmark : undefined}
           onInspectCase={handleInspectBenchmarkCase}
         />
       ) : (
         <>
+          {investigationError && <p role="alert">{investigationError}</p>}
           {/* 2. Scenario Showcase (Top) */}
           <CaseSelector
             presets={presets}
@@ -403,20 +418,20 @@ export default function App() {
             {/* Right Column: The AI Verdict, Risk Gauge & Chaos Simulator */}
             <div className="column-stack">
               {/* Authoritative Policy Decision Report (Hero Position at Top Right!) */}
-              <DecisionReport
-                finalAction={investigation?.final_action || "HUMAN_REVIEW"}
+              {investigation && !isLoading && <DecisionReport
+                finalAction={investigation.final_action}
                 reason={investigation?.reason}
                 riskSignals={investigation?.risk_signals || []}
-              />
+              />}
 
               {/* Deterministic Risk Meter & Security Findings */}
-              <RiskPanel
+              {investigation && !isLoading && <RiskPanel
                 riskScore={investigation?.risk_score || 0}
                 riskLevel={investigation?.risk_level || "LOW"}
                 riskSignals={investigation?.risk_signals || []}
                 evidenceItems={evidenceDetails.evidence_items || []}
                 toolCalls={evidenceDetails.tool_calls || investigation?.evidence || []}
-              />
+              />}
 
               {/* Live Resilience & Outage Simulator */}
               <FailureInjectionBar
@@ -451,10 +466,7 @@ export default function App() {
       />
 
       {/* Modal for Interactive Demo Video Studio & Video Recording */}
-      <DemoVideoModal
-        isOpen={isDemoVideoModalOpen}
-        onClose={() => setIsDemoVideoModalOpen(false)}
-      />
+      {isDemoVideoModalOpen && <DemoVideoModal onClose={() => setIsDemoVideoModalOpen(false)} />}
     </div>
   );
 }
