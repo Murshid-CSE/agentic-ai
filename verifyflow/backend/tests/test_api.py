@@ -113,3 +113,18 @@ def test_retry_replays_one_committed_result(tmp_path, monkeypatch):
     assert len(client.get("/cases").json()) == 1
     conflict = client.post("/investigate?verification_available=true", headers=headers, json=payload)
     assert conflict.status_code == 409
+
+
+def test_history_is_read_only_and_versioned(tmp_path, monkeypatch):
+    monkeypatch.setenv("VERIFYFLOW_DB_PATH", str(tmp_path / "records.db"))
+    payment = client.get("/demo-cases").json()[0]
+    for amount in [42000, 41414]:
+        response = client.post("/investigate", json={**payment, "amount": amount})
+        assert response.status_code == 200
+        if amount == 42000:
+            first = response.json()["investigation_id"]
+    saved = client.get(f"/investigations/{first}").json()
+    assert saved["amount"] == 42000
+    assert saved["trace"] and saved["evidence_details"]["tool_calls"]
+    assert len(client.get("/cases").json()) == 2
+    assert client.get("/investigations/99999").status_code == 404

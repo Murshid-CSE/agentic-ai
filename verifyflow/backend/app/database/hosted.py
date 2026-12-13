@@ -47,6 +47,12 @@ def list_cases(limit=50):
 
 
 def read_case(case_id):
+    if isinstance(case_id, int):
+        with connect() as conn:
+            return conn.execute(
+                """SELECT id, payment, result, created_at FROM portfolio_investigations
+                   WHERE visitor=%s AND id=%s""", (owner(), case_id)
+            ).fetchone()
     with connect() as conn:
         return conn.execute(
             """SELECT id, payment, result, created_at FROM portfolio_investigations
@@ -75,24 +81,26 @@ def get_case_evidence(case_id):
                                 "confidence": call["confidence"], "timestamp": row["created_at"]}
                                for call in calls for key, value in call["evidence"].items()]}
 
-def save_once(request, result, key, fingerprint):
+def save_once(request, compute, key, fingerprint):
     from .retry import KeyConflict
     visitor_id = owner()
     with connect() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (visitor_id + key,))
         prior = conn.execute(
-            """SELECT payment, result FROM portfolio_investigations
+            """SELECT id, payment, result FROM portfolio_investigations
                WHERE visitor=%s AND payment->>'_retry_key'=%s LIMIT 1""", (visitor_id, key)
         ).fetchone()
         if prior:
             if prior["payment"]["_fingerprint"] != fingerprint:
                 raise KeyConflict()
-            return prior["result"]
+            return {**prior["result"], "investigation_id": prior["id"]}
+        result = compute()
         payment = request.model_dump(mode="json")
         payment.update(_retry_key=key, _fingerprint=fingerprint)
-        conn.execute(
+        row = conn.execute(
             """INSERT INTO portfolio_investigations(visitor, request_id, payment, result)
-               VALUES (%s, %s, %s, %s)""",
+               VALUES (%s, %s, %s, %s) RETURNING id""",
             (visitor_id, request.request_id, Jsonb(payment), Jsonb(result.model_dump(mode="json"))),
-        )
+        ).fetchone()
+        result.investigation_id = row["id"]
         return result

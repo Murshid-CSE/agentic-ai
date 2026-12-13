@@ -57,6 +57,10 @@ def init_db(db_path: Path | str | None = None) -> None:
         with conn:
             conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS snapshots (
+                    id INTEGER PRIMARY KEY REFERENCES investigations(id) ON DELETE CASCADE,
+                    payment TEXT NOT NULL, result TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS payment_requests (
                     request_id TEXT PRIMARY KEY,
                     vendor_name TEXT NOT NULL,
@@ -158,7 +162,7 @@ def save_investigation(
         conn.close()
 
 
-def save_once(request, result, key, fingerprint):
+def save_once(request, compute, key, fingerprint):
     from .retry import KeyConflict
     init_db()
     conn = get_connection()
@@ -171,7 +175,8 @@ def save_once(request, result, key, fingerprint):
                 if prior["fingerprint"] != fingerprint:
                     raise KeyConflict()
                 return json.loads(prior["result"])
-            _insert(conn, request, result)
+            result = compute()
+            result.investigation_id = _insert(conn, request, result)
             conn.execute("INSERT INTO investigation_retries VALUES (?, ?, ?)", (key, fingerprint, result.model_dump_json()))
             return result
     finally:
@@ -235,6 +240,8 @@ def _insert(conn, request, result):
         ),
     )
     inv_id = cursor.lastrowid
+    conn.execute("INSERT INTO snapshots VALUES (?, ?, ?)",
+                 (inv_id, request.model_dump_json(), result.model_dump_json()))
 
     # 3. Insert tool calls and individual evidence items
     for tool_res in result.evidence:
@@ -329,6 +336,8 @@ def resolve_investigation_id(
         ).fetchone()
         if row:
             return row["id"]
+        if isinstance(case_id_or_request_id, int):
+            return None
 
     row = conn.execute(
         "SELECT id FROM investigations WHERE request_id = ? ORDER BY id DESC LIMIT 1",
@@ -350,10 +359,10 @@ def list_cases(
             SELECT
                 i.id AS investigation_id,
                 i.request_id,
-                p.vendor_name,
-                p.sender_domain,
-                p.amount,
-                p.urgency,
+                COALESCE(json_extract(s.payment, '$.vendor_name'), p.vendor_name) AS vendor_name,
+                COALESCE(json_extract(s.payment, '$.sender_domain'), p.sender_domain) AS sender_domain,
+                COALESCE(json_extract(s.payment, '$.amount'), p.amount) AS amount,
+                COALESCE(json_extract(s.payment, '$.urgency'), p.urgency) AS urgency,
                 i.final_action,
                 i.risk_score,
                 i.risk_level,
@@ -362,6 +371,7 @@ def list_cases(
                 i.completed_at
             FROM investigations i
             JOIN payment_requests p ON i.request_id = p.request_id
+            LEFT JOIN snapshots s ON s.id = i.id
             ORDER BY i.id DESC
             LIMIT ?
             """,
@@ -399,6 +409,11 @@ def get_case(
             return None
 
         case_data = dict(inv_row)
+        snapshot = conn.execute("SELECT payment, result FROM snapshots WHERE id=?", (inv_id,)).fetchone()
+        if snapshot:
+            case_data.update(json.loads(snapshot["payment"]))
+            case_data.update(json.loads(snapshot["result"]))
+            case_data["investigation_id"] = inv_id
 
         # Attach risk signals
         signals = conn.execute(

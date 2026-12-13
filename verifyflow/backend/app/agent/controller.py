@@ -258,6 +258,6 @@ def run_investigation(
     # ── PERSISTENCE (SQLite Evidence Ledger) ────────────────────────
 
     if persist:
-        save_investigation(request, investigation_result, db_path=db_path)
+        investigation_result.investigation_id = save_investigation(request, investigation_result, db_path=db_path)
 
     return investigation_result

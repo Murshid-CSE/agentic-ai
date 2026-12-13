@@ -1,12 +1,7 @@
 import React from "react";
 import {
-  Sliders,
   CheckCircle,
   XCircle,
-  PhoneCall,
-  Radio,
-  AlertOctagon,
-  Sparkles,
   Zap,
 } from "lucide-react";
 
@@ -37,7 +32,7 @@ export default function FailureInjectionBar({
         <div className="chaos-box">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span className="chaos-box-label">Primary Verification API</span>
-            <span style={{ fontSize: "0.68rem", color: verificationAvailable ? "#10b981" : "#f43f5e", fontWeight: 700 }}>
+            <span style={{ fontSize: "0.68rem", color: verificationAvailable ? "#10b981" : "#ff93a8", fontWeight: 700 }}>
               {verificationAvailable ? "HEALTHY" : "OUTAGE"}
             </span>
           </div>
@@ -58,7 +53,7 @@ export default function FailureInjectionBar({
               background: verificationAvailable
                 ? "rgba(16, 185, 129, 0.15)"
                 : "rgba(244, 63, 94, 0.18)",
-              color: verificationAvailable ? "#10b981" : "#f43f5e",
+              color: verificationAvailable ? "#10b981" : "#ff93a8",
               border: `1px solid ${
                 verificationAvailable ? "rgba(16, 185, 129, 0.4)" : "rgba(244, 63, 94, 0.45)"
               }`,
@@ -81,7 +76,7 @@ export default function FailureInjectionBar({
                   trustedContactState === "confirmed"
                     ? "#10b981"
                     : trustedContactState === "repudiated"
-                    ? "#f43f5e"
+                    ? "#ff93a8"
                     : "#f59e0b",
                 fontWeight: 700,
               }}
@@ -90,7 +85,7 @@ export default function FailureInjectionBar({
             </span>
           </div>
 
-          <select
+          <select aria-label="Simulated trusted contact outcome"
             value={trustedContactState}
             onChange={(e) => onChangeTrustedContactState(e.target.value)}
             style={{
@@ -100,7 +95,7 @@ export default function FailureInjectionBar({
                 trustedContactState === "confirmed"
                   ? "#10b981"
                   : trustedContactState === "repudiated"
-                  ? "#f43f5e"
+                  ? "#ff93a8"
                   : "#f59e0b",
               fontSize: "0.76rem",
               fontWeight: 700,

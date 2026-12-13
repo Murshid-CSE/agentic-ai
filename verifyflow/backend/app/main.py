@@ -4,6 +4,7 @@ FastAPI application entry point providing investigation, case audit,
 natural-language entity extraction, and frontend command-center APIs.
 """
 
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -35,7 +36,7 @@ app = FastAPI(
 # Enable CORS for React frontend (Vite default port 5173, etc.)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -66,6 +67,13 @@ if os.environ.get("VERIFYFLOW_DATABASE_URL"):
 @app.get("/health")
 def health() -> dict[str, str]:
     """Health check endpoint."""
+    if os.environ.get("VERIFYFLOW_DATABASE_URL"):
+        from .database.hosted import connect
+        try:
+            with connect() as conn:
+                conn.execute("SELECT id FROM portfolio_investigations LIMIT 0")
+        except Exception as exc:
+            raise HTTPException(503, "Evidence store unavailable") from exc
     return {"status": "ok"}
 
 
@@ -89,10 +97,12 @@ def decide(request, source, key, route, **options):
     fingerprint = hashlib.sha256(json.dumps(
         [route, source.model_dump(mode="json"), options], sort_keys=True
     ).encode()).hexdigest()
-    result = run_investigation(request, persist=False, **options)
+    def compute():
+        return run_investigation(request, persist=False, **options)
+
     from .database.ledger import save_once
     try:
-        return save_once(request, result, key, fingerprint)
+        return save_once(request, compute, key, fingerprint)
     except KeyConflict:
         raise HTTPException(status_code=409, detail="Retry key already used with different inputs")
 
@@ -156,6 +166,18 @@ def get_cases(limit: int = Query(default=50, ge=1, le=200)):
     return list_cases(limit=limit)
 
 
+@app.get("/investigations/{record_id}")
+def read_snapshot(record_id: int):
+    """Read the decision and evidence from one immutable run."""
+    if record_id < 1 or record_id > 2**63 - 1:
+        raise HTTPException(404, "Unknown investigation")
+    case = get_case(record_id)
+    if not case:
+        raise HTTPException(404, "Unknown investigation")
+    return {**case, "trace": get_case_trace(record_id),
+            "evidence_details": get_case_evidence(record_id)}
+
+
 @app.get("/cases/{case_id}")
 def get_case_detail(case_id: str):
     """Retrieve full details of a specific investigation case."""
@@ -196,13 +218,17 @@ def get_evaluation_cases():
 
 @app.get("/evaluation/benchmark")
 def get_benchmark_results():
-    """Retrieve the latest quantitative benchmark metrics across all 36 evaluation scenarios."""
-    summary = execute_benchmark()
-    return summary.to_dict()
+    """Retrieve the latest quantitative benchmark metrics across all bundled evaluation scenarios."""
+    return _benchmark()
+
+
+@lru_cache(maxsize=1)
+def _benchmark():
+    return execute_benchmark().to_dict()
 
 
 @app.post("/evaluation/run")
 def run_benchmark_endpoint():
-    """Trigger a live re-evaluation of the 36-scenario benchmark suite."""
+    """Trigger a live re-evaluation of the bundled benchmark suite."""
     summary = execute_benchmark()
     return summary.to_dict()

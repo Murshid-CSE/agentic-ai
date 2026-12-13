@@ -3,11 +3,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   Sparkles,
-  CheckCircle2,
-  AlertTriangle,
   FolderOpen,
-  DollarSign,
-  ChevronRight,
 } from "lucide-react";
 
 export default function CaseSelector({
@@ -15,6 +11,8 @@ export default function CaseSelector({
   recentCases,
   selectedCaseId,
   onSelectCase,
+  onHistory,
+  busy,
 }) {
   return (
     <div className="vf-card scenario-section">
@@ -37,10 +35,11 @@ export default function CaseSelector({
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
             <FolderOpen size={14} color="var(--text-dim)" />
             <select
-              value={selectedCaseId}
+              aria-label="Database History"
+              disabled={busy}
+              value=""
               onChange={(e) => {
-                const found = recentCases.find((r) => r.request_id === e.target.value);
-                if (found) onSelectCase(found);
+                if (e.target.value) onHistory(e.target.value);
               }}
               style={{
                 background: "#080d1a",
@@ -55,8 +54,8 @@ export default function CaseSelector({
             >
               <option value="">Database History ({recentCases.length} records)...</option>
               {recentCases.map((rc) => (
-                <option key={rc.investigation_id || rc.request_id} value={rc.request_id}>
-                  {rc.request_id} — {rc.vendor_name} (${Number(rc.amount).toLocaleString()}) [{rc.final_action}]
+                <option key={rc.investigation_id || rc.request_id} value={rc.investigation_id}>
+                  #{rc.investigation_id} · {rc.request_id} — {rc.vendor_name} (${Number(rc.amount).toLocaleString()}) [{rc.final_action}]
                 </option>
               ))}
             </select>

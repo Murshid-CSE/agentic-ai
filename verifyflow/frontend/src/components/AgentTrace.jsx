@@ -4,17 +4,10 @@ import {
   Building,
   Mail,
   CreditCard,
-  PhoneCall,
   ShieldAlert,
   ShieldCheck,
-  Compass,
-  Zap,
-  Search,
   AlertTriangle,
   GitBranch,
-  XCircle,
-  Eye,
-  CheckCircle2,
   Sparkles,
   Layers,
 } from "lucide-react";
@@ -23,7 +16,6 @@ export default function AgentTrace({
   trace = [],
   visibleCount = 999,
   isReplaying = false,
-  adaptations = 0,
 }) {
   const [viewMode, setViewMode] = useState("story"); // 'story' | 'technical'
   const containerRef = useRef(null);
@@ -213,7 +205,7 @@ export default function AgentTrace({
       </div>
 
       {/* Trace Timeline Body */}
-      <div ref={containerRef} style={{ maxHeight: "560px", overflowY: "auto", paddingRight: "0.4rem" }}>
+      <div tabIndex={0} role="region" aria-label="Decision trace" ref={containerRef} style={{ maxHeight: "560px", overflowY: "auto", paddingRight: "0.4rem" }}>
         {viewMode === "story" ? (
           /* Human-First Story Milestones */
           <div className="story-timeline">

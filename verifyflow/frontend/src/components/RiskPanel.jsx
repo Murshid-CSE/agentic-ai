@@ -1,14 +1,9 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
-  Shield,
-  CheckCircle2,
   Database,
   Layers,
   Info,
-  Key,
-  Calendar,
-  Lock,
 } from "lucide-react";
 
 export default function RiskPanel({
@@ -31,7 +26,7 @@ export default function RiskPanel({
   }
 
   function getBarColor(score) {
-    if (score >= 75) return "linear-gradient(90deg, #f59e0b, #f43f5e)";
+    if (score >= 75) return "linear-gradient(90deg, #f59e0b, #ff93a8)";
     if (score >= 45) return "linear-gradient(90deg, #eab308, #f97316)";
     if (score >= 15) return "linear-gradient(90deg, #10b981, #f59e0b)";
     return "#10b981";
@@ -51,7 +46,7 @@ export default function RiskPanel({
               style={{
                 color:
                   scoreNum >= 75
-                    ? "#f43f5e"
+                    ? "#ff93a8"
                     : scoreNum >= 45
                     ? "#f97316"
                     : scoreNum >= 15
@@ -101,7 +96,7 @@ export default function RiskPanel({
               gap: "0.35rem",
             }}
           >
-            <AlertTriangle size={13} color={activeTab === "signals" ? "#f43f5e" : "currentColor"} />
+            <AlertTriangle size={13} color={activeTab === "signals" ? "#ff93a8" : "currentColor"} />
             <span>Risk Signals ({riskSignals.length})</span>
           </button>
 
@@ -160,7 +155,7 @@ export default function RiskPanel({
                 const isMed = sig.severity === "MEDIUM";
 
                 let iconColor = "#10b981";
-                if (isCrit) iconColor = "#f43f5e";
+                if (isCrit) iconColor = "#ff93a8";
                 else if (isHigh) iconColor = "#fb7185";
                 else if (isMed) iconColor = "#f59e0b";
 
@@ -180,7 +175,7 @@ export default function RiskPanel({
                               padding: "0.1rem 0.4rem",
                               borderRadius: "4px",
                               background: isCrit ? "rgba(244,63,94,0.2)" : "rgba(245,158,11,0.2)",
-                              color: isCrit ? "#f43f5e" : "#f59e0b",
+                              color: isCrit ? "#ff93a8" : "#f59e0b",
                             }}
                           >
                             {sig.severity}
@@ -274,7 +269,7 @@ export default function RiskPanel({
                         t.status === "SUCCESS"
                           ? "#10b981"
                           : t.status === "CONFLICT"
-                          ? "#f43f5e"
+                          ? "#ff93a8"
                           : "#f59e0b",
                     }}
                   >

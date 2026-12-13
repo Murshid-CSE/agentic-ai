@@ -167,3 +167,7 @@ agentic-ai/
 ## License
 
 MIT License. Designed and engineered for high-assurance autonomous financial workflows.
+
+### Replaying a saved decision
+
+Use Database History to view one stored investigation. The read-only endpoint `GET /api/investigations/{id}` returns its trace and evidence scoped to the visitor. Running a sample again deliberately creates a new decision. Browser retries reuse a pending key across reloads in the same tab when session storage is available. The ledger checks that key before policy execution. Raw email extraction still occurs before the ledger check. Keep the visitor cookie for reconciliation. Existing SQLite records predate the input snapshots and may only have the latest request metadata.
