@@ -4,18 +4,13 @@ import {
   ShieldAlert,
   CheckCircle2,
   XCircle,
-  AlertTriangle,
   RefreshCw,
   Search,
   ArrowUpRight,
-  Filter,
   BarChart3,
-  Cpu,
   Layers,
   Award,
-  Zap,
   GitCompare,
-  Lock,
   Scale,
 } from "lucide-react";
 

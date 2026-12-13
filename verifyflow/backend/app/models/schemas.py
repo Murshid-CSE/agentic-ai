@@ -97,6 +97,7 @@ class TraceEntry(BaseModel):
 
 
 class InvestigationResult(BaseModel):
+    investigation_id: int | None = None
     request_id: str
     final_action: FinalAction
     reason: str

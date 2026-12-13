@@ -1,13 +1,9 @@
 import React from "react";
 import {
   Building2,
-  FileText,
   Mail,
   CreditCard,
   Clock,
-  AlertTriangle,
-  CheckCircle2,
-  ExternalLink,
 } from "lucide-react";
 
 export default function PaymentContext({ request, riskSignals = [] }) {

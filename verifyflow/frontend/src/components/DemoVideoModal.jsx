@@ -14,13 +14,9 @@ import {
   ShieldAlert,
   AlertTriangle,
   GitBranch,
-  BarChart3,
   Lock,
-  Sparkles,
-  Layers,
   ArrowRight,
   CheckCircle2,
-  Zap,
 } from "lucide-react";
 
 export default function DemoVideoModal({ onClose }) {
@@ -29,7 +25,6 @@ export default function DemoVideoModal({ onClose }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
-  const [recordedChunks, setRecordedChunks] = useState([]);
   const [downloadUrl, setDownloadUrl] = useState(null);
 
   const videoContainerRef = useRef(null);
@@ -310,13 +305,15 @@ export default function DemoVideoModal({ onClose }) {
           </div>
 
           <div style={{ maxWidth: "680px", margin: "0 auto", background: "rgba(16, 185, 129, 0.05)", border: "1px solid rgba(16, 185, 129, 0.2)", borderRadius: "10px", padding: "0.85rem", fontSize: "0.82rem", color: "#cbd5e1" }}>
-            🔒 <strong>Core Invariant:</strong> No prompt injection, adversarial wording, or LLM hallucination can ever bypass the hard-coded Python policy engine. Unverified bank changes can never execute without dual-channel authorization.
+            🔒 <strong>Core Invariant:</strong> The Python policy evaluates structured evidence. This simulation recommends a decision and cannot move money.
           </div>
         </div>
       ),
     },
   ];
 
+  const { voiceText, duration } = SCENES[currentScene];
+  const lastScene = SCENES.length - 1;
   // Auto-play timer
   useEffect(() => {
     if (!isPlaying) {
@@ -326,24 +323,24 @@ export default function DemoVideoModal({ onClose }) {
 
     if (isVoiceEnabled && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(SCENES[currentScene].voiceText);
+      const utterance = new SpeechSynthesisUtterance(voiceText);
       utterance.rate = 1.05;
       window.speechSynthesis.speak(utterance);
     }
 
     timerRef.current = setTimeout(() => {
-      if (currentScene < SCENES.length - 1) {
+      if (currentScene < lastScene) {
         setCurrentScene((prev) => prev + 1);
       } else {
         setIsPlaying(false);
       }
-    }, SCENES[currentScene].duration * 1000);
+    }, duration * 1000);
 
     return () => {
       clearTimeout(timerRef.current);
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
-  }, [isPlaying, currentScene, isVoiceEnabled]);
+  }, [isPlaying, currentScene, isVoiceEnabled, voiceText, duration, lastScene]);
 
   // Recording via canvas/MediaStream
   async function handleStartRecording() {

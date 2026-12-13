@@ -17,8 +17,7 @@ import {
   fetchRecentCases,
   runInvestigation,
   runRawInvestigation,
-  fetchCaseEvidence,
-  fetchCaseDetail,
+  fetchSnapshot,
   fetchBenchmarkResults,
   runBenchmark,
   FALLBACK_DEMO_CASES,
@@ -117,7 +116,29 @@ export default function App() {
     });
   }
 
+  async function openHistory(id) {
+    if (isLoading) return;
+    clearInterval(replayTimerRef.current);
+    setIsReplaying(false);
+    setIsLoading(true);
+    setInvestigationError("");
+    try {
+      const saved = await fetchSnapshot(id);
+      setActiveCase(saved);
+      setInvestigation(saved);
+      setEvidenceDetails(saved.evidence_details);
+      setVisibleStepCount(saved.trace.length);
+    } catch {
+      setInvestigation(null);
+      setEvidenceDetails({ tool_calls: [], evidence_items: [] });
+      setInvestigationError("Could not load that saved decision. Select it again to retry.");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
   async function executeInvestigation(caseData, animate = true, overrideOptions = {}, online = isOnline || hosted) {
+    if (isLoading) return;
     setIsLoading(true);
     setInvestigationError("");
     setEvidenceDetails({ tool_calls: [], evidence_items: [] });
@@ -159,7 +180,7 @@ export default function App() {
         result = await runInvestigation(payload, options);
         setIsOnline(true);
         try {
-          const evData = await fetchCaseEvidence(result.request_id);
+          const evData = (await fetchSnapshot(result.investigation_id)).evidence_details;
           setEvidenceDetails(evData);
         } catch {
           // fallback to result evidence
@@ -217,6 +238,7 @@ export default function App() {
   }
 
   async function handleRawSubmit(rawPayload) {
+    if (isLoading) return;
     setIsLoading(true);
     setInvestigationError("");
     setEvidenceDetails({ tool_calls: [], evidence_items: [] });
@@ -233,7 +255,7 @@ export default function App() {
         result = await runRawInvestigation(rawPayload, options);
         setIsOnline(true);
         try {
-          const evData = await fetchCaseEvidence(result.request_id);
+          const evData = (await fetchSnapshot(result.investigation_id)).evidence_details;
           setEvidenceDetails(evData);
         } catch {}
       } else {
@@ -252,7 +274,7 @@ export default function App() {
         );
       }
 
-      const verifiedCase = isOnline || hosted ? await fetchCaseDetail(result.request_id) : null;
+      const verifiedCase = isOnline || hosted ? await fetchSnapshot(result.investigation_id) : null;
       setActiveCase(verifiedCase ?? {
         request_id: result.request_id,
         vendor_name: "Acme Supplies",
@@ -367,11 +389,11 @@ export default function App() {
   }
 
   return (
-    <div className="app-container">
+    <main className="app-container">
       {/* 1. Header Bar */}
       <section className="demo-intro">
       <h1>Verify a vendor payment</h1>
-      <p>Choose a sample invoice to see the decision and its supporting evidence.</p>
+      <p>Synthetic invoices and simulated verification channels. No money moves.</p>
       <div className="demo-actions">
         {["Routine invoice", "Changed bank account"].map((label, index) => (
           <button key={label} disabled={!ready || isLoading} onClick={() => {
@@ -416,6 +438,8 @@ export default function App() {
 
           {/* 2. Scenario Showcase (Top) */}
           <CaseSelector
+            busy={isLoading}
+            onHistory={openHistory}
             presets={presets}
             recentCases={recentCases}
             selectedCaseId={activeCase?.request_id}
@@ -452,7 +476,7 @@ export default function App() {
                 riskLevel={investigation?.risk_level || "LOW"}
                 riskSignals={investigation?.risk_signals || []}
                 evidenceItems={evidenceDetails.evidence_items || []}
-                toolCalls={evidenceDetails.tool_calls || investigation?.evidence || []}
+                toolCalls={evidenceDetails.tool_calls?.length ? evidenceDetails.tool_calls : investigation?.evidence || []}
               />}
 
               {/* Live Resilience & Outage Simulator */}
@@ -490,6 +514,6 @@ export default function App() {
 
       {/* Modal for Interactive Demo Video Studio & Video Recording */}
       {isDemoVideoModalOpen && <DemoVideoModal onClose={() => setIsDemoVideoModalOpen(false)} />}
-    </div>
+    </main>
   );
 }

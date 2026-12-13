@@ -92,12 +92,36 @@ export async function fetchRecentCases() {
   return [];
 }
 
+export async function fetchSnapshot(id) {
+  const response = await fetch(API_BASE + "/investigations/" + encodeURIComponent(id), {
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error("Saved investigation unavailable");
+  return response.json();
+}
+
 const pendingDecisions = new Map();
+
+function clearPending(signature) {
+  pendingDecisions.delete(signature);
+  try {
+    sessionStorage.removeItem(signature);
+  } catch {
+    // The in-memory retry key still works with storage disabled.
+  }
+}
 
 async function postDecision(url, payload) {
   const body = JSON.stringify(payload);
-  const signature = JSON.stringify([url, body]);
-  const key = pendingDecisions.get(signature) ?? crypto.randomUUID();
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([url, body])));
+  const signature = "vf-pending-" + Array.from(new Uint8Array(digest)).join("-");
+  let key = pendingDecisions.get(signature) ?? crypto.randomUUID();
+  try {
+    key = sessionStorage.getItem(signature) || key;
+    sessionStorage.setItem(signature, key);
+  } catch {
+    // Some private browsing contexts disable session storage.
+  }
   pendingDecisions.set(signature, key);
   const init = {
     method: "POST",
@@ -106,17 +130,17 @@ async function postDecision(url, payload) {
   };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(url, init);
+      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(25000) });
       if (response.ok) {
         const result = await response.json();
-        pendingDecisions.delete(signature);
+        clearPending(signature);
         return result;
       }
-      if (response.status < 500) pendingDecisions.delete(signature);
+      if (response.status < 500 && ![408, 429].includes(response.status)) clearPending(signature);
       if (attempt === 0 && [502, 503, 504].includes(response.status)) continue;
       throw new Error(`Investigation failed with status ${response.status}`);
     } catch (error) {
-      if (attempt === 1 || !(error instanceof TypeError)) throw error;
+      if (attempt === 1 || (!(error instanceof TypeError) && error.name !== "TimeoutError")) throw error;
     }
   }
 }

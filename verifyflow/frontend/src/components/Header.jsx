@@ -4,22 +4,17 @@ import {
   ShieldCheck,
   RotateCcw,
   FileText,
-  Activity,
   BarChart3,
   Layers,
-  Sparkles,
-  Zap,
   Video,
 } from "lucide-react";
 
 export default function Header({
-  activeCaseId,
   isOnline,
   isReplaying,
   viewMode = "investigation",
   benchmarkCount = 52,
   onToggleViewMode,
-  onRunInvestigation,
   onReplayTrace,
   onOpenRawModal,
   onOpenDemoVideoModal,
@@ -100,18 +95,7 @@ export default function Header({
             }}
           >
             <BarChart3 size={15} />
-            <span>52-Scenario Benchmark</span>
-            <span
-              style={{
-                fontSize: "0.68rem",
-                background: "rgba(255,255,255,0.2)",
-                padding: "0.1rem 0.4rem",
-                borderRadius: "9999px",
-                fontFamily: "var(--font-mono)",
-              }}
-            >
-              100%
-            </span>
+            <span>{benchmarkCount}-Scenario Benchmark</span>
           </button>
         </div>
 

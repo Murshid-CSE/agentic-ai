@@ -7,7 +7,6 @@ import {
   Lock,
   CheckCircle2,
   XCircle,
-  AlertTriangle,
 } from "lucide-react";
 
 export default function DecisionReport({
@@ -16,7 +15,6 @@ export default function DecisionReport({
   riskSignals = [],
 }) {
   const isApprove = finalAction === "APPROVE";
-  const isReview = finalAction === "HUMAN_REVIEW";
   const isHold = finalAction === "HOLD";
   const isQuarantine = finalAction === "QUARANTINE";
 
@@ -49,9 +47,7 @@ export default function DecisionReport({
   // Derive human-readable bullet points
   const keyReasons = [];
   if (isApprove) {
-    keyReasons.push("Sender identity matches trusted vendor communications records.");
-    keyReasons.push("Destination bank account matches approved procurement profile.");
-    keyReasons.push("Invoice amount complies with historical transaction baselines.");
+    keyReasons.push("Review the recorded checks before taking any real action.");
   } else {
     if (riskSignals.some((s) => s.signal_type === "ACCOUNT_CHANGED")) {
       keyReasons.push("Target bank account differs from organization's registered vendor account.");
