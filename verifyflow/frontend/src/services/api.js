@@ -84,7 +84,7 @@ export async function fetchDemoCases() {
 
 export async function fetchRecentCases() {
   try {
-    const res = await fetch(`${API_BASE}/cases?limit=25`);
+    const res = await fetch(`${API_BASE}/cases?limit=25`, { signal: AbortSignal.timeout(15000) });
     if (res.ok) return await res.json();
   } catch (err) {
     console.warn("Could not fetch recent cases from backend:", err);
@@ -213,7 +213,7 @@ export async function fetchBenchmarkCases() {
 
 export async function fetchBenchmarkResults() {
   try {
-    const res = await fetch(`${API_BASE}/evaluation/benchmark`);
+    const res = await fetch(`${API_BASE}/evaluation/benchmark`, { signal: AbortSignal.timeout(15000) });
     if (res.ok) return await res.json();
   } catch (err) {
     console.warn("Could not fetch benchmark results from API:", err);
@@ -224,6 +224,7 @@ export async function fetchBenchmarkResults() {
 export async function runBenchmark() {
   const res = await fetch(`${API_BASE}/evaluation/run`, {
     method: "POST",
+    signal: AbortSignal.timeout(60000),
   });
   if (!res.ok) throw new Error(`Benchmark execution failed with status ${res.status}`);
   return await res.json();

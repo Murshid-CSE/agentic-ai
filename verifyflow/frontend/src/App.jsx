@@ -25,7 +25,7 @@ import {
 
 export default function App() {
   const [viewMode, setViewMode] = useState("investigation"); // "investigation" | "benchmark"
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(hosted);
   const [isOnline, setIsOnline] = useState(false);
   const [presets, setPresets] = useState(FALLBACK_DEMO_CASES);
   const [recentCases, setRecentCases] = useState([]);
@@ -50,6 +50,8 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [investigationError, setInvestigationError] = useState("");
 
+  const [missingSnapshot, setMissingSnapshot] = useState(null);
+  const [benchmarkError, setBenchmarkError] = useState("");
   const replayTimerRef = useRef(null);
 
   // Initialize data on mount
@@ -58,14 +60,14 @@ export default function App() {
     async function init() {
       const online = await checkHealth();
       if (cancelled) return;
-      setIsOnline(online);
+      if (online) setIsOnline(true);
       setReady(true);
 
       if (online) {
         const demoCases = await fetchDemoCases();
         setPresets(demoCases);
         const history = await fetchRecentCases();
-        setRecentCases(history);
+        if (!cancelled && history.length) setRecentCases(history);
         const bench = await fetchBenchmarkResults();
         if (bench) setBenchmarkSummary(bench);
       }
@@ -80,12 +82,13 @@ export default function App() {
   }, []);
 
   async function handleTriggerBenchmark() {
+    setBenchmarkError("");
     setIsBenchmarkLoading(true);
     try {
       const fresh = await runBenchmark();
       setBenchmarkSummary(fresh);
-    } catch (err) {
-      console.error("Failed to run benchmark:", err);
+    } catch {
+      setBenchmarkError("Benchmark failed. The previous results are still displayed. Try again.");
     } finally {
       setIsBenchmarkLoading(false);
     }
@@ -117,18 +120,19 @@ export default function App() {
   }
 
   async function openHistory(id) {
-    if (isLoading) return;
     clearInterval(replayTimerRef.current);
     setIsReplaying(false);
     setIsLoading(true);
     setInvestigationError("");
     try {
       const saved = await fetchSnapshot(id);
+      setMissingSnapshot(null);
       setActiveCase(saved);
       setInvestigation(saved);
       setEvidenceDetails(saved.evidence_details);
       setVisibleStepCount(saved.trace.length);
     } catch {
+      setMissingSnapshot(id);
       setInvestigation(null);
       setEvidenceDetails({ tool_calls: [], evidence_items: [] });
       setInvestigationError("Could not load that saved decision. Select it again to retry.");
@@ -139,6 +143,10 @@ export default function App() {
 
   async function executeInvestigation(caseData, animate = true, overrideOptions = {}, online = isOnline || hosted) {
     if (isLoading) return;
+    clearInterval(replayTimerRef.current);
+    setIsReplaying(false);
+    setInvestigation(null);
+    setMissingSnapshot(null);
     setIsLoading(true);
     setInvestigationError("");
     setEvidenceDetails({ tool_calls: [], evidence_items: [] });
@@ -183,7 +191,7 @@ export default function App() {
           const evData = (await fetchSnapshot(result.investigation_id)).evidence_details;
           setEvidenceDetails(evData);
         } catch {
-          // fallback to result evidence
+          setMissingSnapshot(result.investigation_id);
         }
       } else {
         // Offline prototype simulation
@@ -239,6 +247,10 @@ export default function App() {
 
   async function handleRawSubmit(rawPayload) {
     if (isLoading) return;
+    clearInterval(replayTimerRef.current);
+    setIsReplaying(false);
+    setInvestigation(null);
+    setMissingSnapshot(null);
     setIsLoading(true);
     setInvestigationError("");
     setEvidenceDetails({ tool_calls: [], evidence_items: [] });
@@ -252,12 +264,11 @@ export default function App() {
       };
 
       if (isOnline || hosted) {
-        result = await runRawInvestigation(rawPayload, options);
+        result = await runRawInvestigation({ ...rawPayload, verification_available: verificationAvailable }, options);
         setIsOnline(true);
-        try {
-          const evData = (await fetchSnapshot(result.investigation_id)).evidence_details;
-          setEvidenceDetails(evData);
-        } catch {}
+        await openHistory(result.investigation_id);
+        fetchRecentCases().then(setRecentCases);
+        return;
       } else {
         result = simulateOfflineInvestigation(
           {
@@ -274,8 +285,7 @@ export default function App() {
         );
       }
 
-      const verifiedCase = isOnline || hosted ? await fetchSnapshot(result.investigation_id) : null;
-      setActiveCase(verifiedCase ?? {
+      setActiveCase({
         request_id: result.request_id,
         vendor_name: "Acme Supplies",
         sender_email: rawPayload.sender_email || "billing@acme-payments.co",
@@ -288,7 +298,7 @@ export default function App() {
 
       setInvestigation(result);
       startReplay(result.trace?.length || 1);
-      if (verifiedCase) fetchRecentCases().then(setRecentCases);
+
     } finally {
       setIsLoading(false);
     }
@@ -408,7 +418,14 @@ export default function App() {
             riskSignals={investigation.risk_signals || []} />
         )}
       </div>
+      {!ready && <p role="status">Connecting to the verification service…</p>}
       {investigationError && <p role="alert">{investigationError}</p>}
+      {missingSnapshot && !isLoading && (
+        <div className="demo-actions">
+          <span role="status">Saved evidence is unavailable.</span>
+          <button onClick={() => openHistory(missingSnapshot)}>Reload saved evidence</button>
+        </div>
+      )}
       </section>
       <details className="demo-details"><summary>Explore evidence, scenarios and benchmarks</summary>
       <Header
@@ -426,6 +443,8 @@ export default function App() {
 
       {viewMode === "benchmark" ? (
         /* M7 Benchmark & Evaluation View */
+        <>
+        {benchmarkError && <p role="alert">{benchmarkError}</p>}
         <BenchmarkDashboard
           summary={benchmarkSummary ?? recordedBenchmark}
           recorded={!benchmarkSummary}
@@ -433,6 +452,7 @@ export default function App() {
           onRunBenchmark={isOnline ? handleTriggerBenchmark : undefined}
           onInspectCase={handleInspectBenchmarkCase}
         />
+        </>
       ) : (
         <>
 
