@@ -6,6 +6,7 @@ export default function RawInputModal({ isOpen, onClose, onSubmitRaw }) {
   const [senderEmail, setSenderEmail] = useState("billing@acme-payments.co");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [error, setError] = useState("");
   if (!isOpen) return null;
 
   const samples = [
@@ -27,6 +28,7 @@ export default function RawInputModal({ isOpen, onClose, onSubmitRaw }) {
     e.preventDefault();
     if (!text.trim()) return;
 
+    setError("");
     setIsSubmitting(true);
     try {
       await onSubmitRaw({
@@ -36,8 +38,8 @@ export default function RawInputModal({ isOpen, onClose, onSubmitRaw }) {
         verification_available: false,
       });
       onClose();
-    } catch (err) {
-      alert("Extraction failed: " + err.message);
+    } catch {
+      setError("Could not process this invoice. Check the message and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -84,6 +86,7 @@ export default function RawInputModal({ isOpen, onClose, onSubmitRaw }) {
           </div>
         </div>
 
+        {error && <p role="alert">{error}</p>}
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
           <div>
             <label style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-dim)" }}>
