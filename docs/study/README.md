@@ -1,5 +1,7 @@
 # VerifyFlow engineering stack
 
+[Start the step-by-step build guide](BUILD-GUIDE.md)
+
 [Live payment demo](https://agentic-ai-two-zeta.vercel.app/) · [Source](https://github.com/Murshid-CSE/agentic-ai)
 
 | Area | Implementation |
